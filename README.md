@@ -16,6 +16,10 @@ npm run build
 npm run preview
 ```
 
+## Pubblicazione su GitHub Pages
+
+I push su `main` pubblicano automaticamente l'app su [GitHub Pages](https://code-redmark.github.io/UniMove-Showcase/). Il workflow si può avviare anche manualmente dalla scheda Actions.
+
 ## Mappe e routing
 
 Le mappe e la ricerca dei luoghi utilizzano OpenStreetMap e Nominatim. I percorsi utilizzano OpenRouteService quando `VITE_ORS_API_KEY` è configurata in un file locale `.env.local`; in assenza della chiave, la geometria del percorso, la distanza, la durata e le indicazioni vengono ottenute dal servizio demo pubblico OSRM. Per consentire il confronto tra diverse modalità di viaggio vengono mostrati anche costi ed emissioni stimati.
@@ -45,6 +49,10 @@ Production build and preview:
 npm run build
 npm run preview
 ```
+
+## Deployment to GitHub Pages
+
+Pushes to `main` automatically publish the app to [GitHub Pages](https://code-redmark.github.io/UniMove-Showcase/). The workflow can also be started manually from the Actions tab.
 
 ## Maps and routing
 

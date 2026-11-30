@@ -3,7 +3,10 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vite'
 
+const base = process.env.GITHUB_ACTIONS === 'true' ? '/UniMove-Showcase/' : '/'
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     tailwindcss(),
@@ -17,8 +20,8 @@ export default defineConfig({
         theme_color: '#f5f8fc',
         background_color: '#f5f8fc',
         display: 'standalone',
-        start_url: '/',
-        icons: [{ src: '/unimove-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
+        start_url: base,
+        icons: [{ src: `${base}unimove-icon.svg`, sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       },
     }),
   ],

@@ -41,7 +41,7 @@ const arrivalTime = (time: string, durationMinutes: number) => {
 
 function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AppShell />
     </BrowserRouter>
   )
