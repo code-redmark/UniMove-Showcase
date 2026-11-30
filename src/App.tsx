@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import {
   ArrowRight, ArrowUpRight, Bell, Bike, CarFront, Check,
@@ -33,6 +33,11 @@ const formatNumber = (value: number) => new Intl.NumberFormat('it-IT', { maximum
 const formatDate = (date: string) => new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' }).format(new Date(date))
 const initials = (user: User) => `${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`
 const displayName = (user: User) => `${user.firstName} ${user.lastName}`
+const arrivalTime = (time: string, durationMinutes: number) => {
+  const [hours = 0, minutes = 0] = time.split(':').map(Number)
+  const totalMinutes = Math.round(hours * 60 + minutes + durationMinutes) % (24 * 60)
+  return `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`
+}
 
 function App() {
   return (
@@ -59,6 +64,10 @@ function AppShell() {
       routeFavorites: current.routeFavorites.some((item) => item.origin === record.origin && item.destination === record.destination)
         ? current.routeFavorites
         : [record, ...current.routeFavorites],
+      analytics: {
+        ...current.analytics,
+        monthlyRides: current.analytics.monthlyRides.map((month, index) => index === new Date().getMonth() ? { ...month, routes: month.routes + 1 } : month),
+      },
       users: current.users.map((user) => user.id === record.userId
         ? {
           ...user,
@@ -260,29 +269,47 @@ function RoutePlanner({ data, user, onSave }: { data: AppData; user?: User; onSa
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const [locationLoading, setLocationLoading] = useState(false)
+  const routeRequestId = useRef(0)
   const durationForMode = details ? selectedMode === 'fastest' ? details.durationMinutes : selectedMode === 'cheapest' ? details.durationMinutes * 1.45 : details.distanceKm / 14 * 60 : 0
   const costForMode = details ? selectedMode === 'fastest' ? details.distanceKm * 0.18 : selectedMode === 'cheapest' ? 1.5 : 0 : 0
   const emissionsForMode = details ? details.distanceKm * (selectedMode === 'fastest' ? CO2_CAR_PER_KM : selectedMode === 'cheapest' ? CO2_TRANSIT_PER_KM : 0) : 0
 
+  function invalidateRouteCalculation() {
+    routeRequestId.current += 1
+    setDetails(null)
+    setLoading(false)
+    setError('')
+  }
+
   async function planRoute(event: FormEvent) {
     event.preventDefault()
+    const requestId = ++routeRequestId.current
+    const submittedOrigin = origin
+    const submittedDestination = destination
+    const submittedOriginPlace = originPlace
+    const submittedDestinationPlace = destinationPlace
     setLoading(true)
     setError('')
     setSaved(false)
     try {
-      const start = originPlace ?? await geocodePlace(origin)
-      const end = destinationPlace ?? await geocodePlace(destination)
+      const start = submittedOriginPlace ?? await geocodePlace(submittedOrigin)
+      const end = submittedDestinationPlace ?? await geocodePlace(submittedDestination)
+      const route = await calculateRoute(start, end)
+      if (requestId !== routeRequestId.current) return
       setOriginPlace(start)
       setDestinationPlace(end)
-      setDetails(await calculateRoute(start, end))
+      setDetails(route)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Non è stato possibile calcolare il percorso.')
+      if (requestId === routeRequestId.current) {
+        setError(reason instanceof Error ? reason.message : 'Non è stato possibile calcolare il percorso.')
+      }
     } finally {
-      setLoading(false)
+      if (requestId === routeRequestId.current) setLoading(false)
     }
   }
 
   function pickOnMap(place: Place) {
+    invalidateRouteCalculation()
     if (!originPlace) {
       setOrigin(place.name)
       setOriginPlace(place)
@@ -301,9 +328,9 @@ function RoutePlanner({ data, user, onSave }: { data: AppData; user?: User; onSa
     navigator.geolocation.getCurrentPosition(async ({ coords }) => {
       try {
         const place = await reverseGeocode(coords.latitude, coords.longitude)
+        invalidateRouteCalculation()
         setOrigin(place.name)
         setOriginPlace(place)
-        setError('')
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : 'Non riesco a identificare la tua posizione.')
       } finally {
@@ -336,10 +363,10 @@ function RoutePlanner({ data, user, onSave }: { data: AppData; user?: User; onSa
         <div className="planner-controls card">
           <div className="card-heading"><div><h3>Dove vuoi andare?</h3><p>Inserisci partenza e destinazione</p></div><span className="soft-icon"><Map size={17} /></span></div>
           <form onSubmit={planRoute} className="route-form">
-            <LocationField label="PARTENZA" value={origin} placeholder="Es. Vomero, Napoli" onChange={(value) => { setOrigin(value); setOriginPlace(null); setDetails(null) }} onSelect={(place) => { setOrigin(place.name); setOriginPlace(place); setDetails(null) }} />
+            <LocationField label="PARTENZA" value={origin} placeholder="Es. Vomero, Napoli" onChange={(value) => { invalidateRouteCalculation(); setOrigin(value); setOriginPlace(null) }} onSelect={(place) => { invalidateRouteCalculation(); setOrigin(place.name); setOriginPlace(place) }} />
             <button type="button" className="location-shortcut" onClick={useCurrentLocation} disabled={locationLoading}>{locationLoading ? <span className="spinner spinner-blue" /> : <MapPin size={13} />}{locationLoading ? 'Rilevo la posizione…' : 'Usa la mia posizione'}</button>
             <div className="route-connector"><span /><i /><span /></div>
-            <LocationField label="DESTINAZIONE" value={destination} placeholder="Es. Via Acton, Napoli" onChange={(value) => { setDestination(value); setDestinationPlace(null); setDetails(null) }} onSelect={(place) => { setDestination(place.name); setDestinationPlace(place); setDetails(null) }} />
+            <LocationField label="DESTINAZIONE" value={destination} placeholder="Es. Via Acton, Napoli" onChange={(value) => { invalidateRouteCalculation(); setDestination(value); setDestinationPlace(null) }} onSelect={(place) => { invalidateRouteCalculation(); setDestination(place.name); setDestinationPlace(place) }} />
             <button className="button button-primary full-button" type="submit" disabled={loading || !origin || !destination}>{loading ? <span className="spinner" /> : <Search size={16} />}{loading ? 'Calcolo del percorso…' : 'Trova il percorso'}</button>
           </form>
           {error && <p className="form-error" role="alert">{error}</p>}
@@ -399,7 +426,7 @@ function CarpoolPage({ data, user, onJoin }: { data: AppData; user?: User; onJoi
           const driver = data.users.find((person) => person.id === ride.driverId)
           return <article className="ride-card card" key={ride.id}>
             <div className="ride-date"><b>{new Intl.DateTimeFormat('it-IT', { weekday: 'short' }).format(new Date(ride.date))}</b><span>{formatDate(ride.date)}</span></div>
-            <div className="ride-route"><div className="ride-stops"><span className="stop-dot start" /><span className="stop-line" /><span className="stop-dot end" /></div><div className="ride-locations"><div><b>{ride.origin}</b><small>{ride.time} · Partenza</small></div><div><b>{ride.destination}</b><small>Arrivo stimato · {Math.round(Number(ride.time.slice(0, 2)) + ride.durationMinutes / 60)}:{String(Math.round(ride.durationMinutes % 60)).padStart(2, '0')}</small></div></div></div>
+            <div className="ride-route"><div className="ride-stops"><span className="stop-dot start" /><span className="stop-line" /><span className="stop-dot end" /></div><div className="ride-locations"><div><b>{ride.origin}</b><small>{ride.time} · Partenza</small></div><div><b>{ride.destination}</b><small>Arrivo stimato · {arrivalTime(ride.time, ride.durationMinutes)}</small></div></div></div>
             <div className="ride-stats"><span><RouteIcon size={14} />{ride.distanceKm} km</span><span><Clock3 size={14} />{ride.durationMinutes} min</span><span><UsersRound size={14} />{ride.availableSeats} posti</span></div>
             <div className="ride-driver"><Avatar user={driver} size="small" /><div><b>{driver ? displayName(driver) : 'Studente UniMove'}</b><small>{ride.vehicleType} · Parthenope</small></div></div>
             <div className="ride-footer"><span className="match-score"><Sparkles size={13} /> {score}% match</span><button className="button button-outline join-button" onClick={() => onJoin(ride.id)}>Unisciti <ArrowRight size={15} /></button></div>
@@ -526,11 +553,25 @@ function UsersPage({ data, setData }: { data: AppData; setData: React.Dispatch<R
             availableSeats: ride.availableSeats + 1,
           }
           : ride)
+      const removedRouteHistory = current.routeHistory.filter((route) => route.userId === userId)
+      const removedRoutesByMonth = new globalThis.Map<number, number>()
+      removedRouteHistory.forEach((route) => {
+        const month = new Date(route.date).getMonth()
+        if (!Number.isNaN(month)) removedRoutesByMonth.set(month, (removedRoutesByMonth.get(month) ?? 0) + 1)
+      })
       return {
         ...current,
         users,
         rides,
+        routeHistory: current.routeHistory.filter((route) => route.userId !== userId),
         routeFavorites: current.routeFavorites.filter((route) => route.userId !== userId),
+        analytics: {
+          ...current.analytics,
+          monthlyRides: current.analytics.monthlyRides.map((month, index) => {
+            const removedRoutes = removedRoutesByMonth.get(index) ?? 0
+            return removedRoutes ? { ...month, routes: Math.max(0, month.routes - removedRoutes) } : month
+          }),
+        },
         activeUser: current.activeUser === userId ? users[0].id : current.activeUser,
       }
     })
