@@ -58,6 +58,7 @@ async function openRouteService(origin: Place, destination: Place): Promise<Rout
     }]
   }
   const feature = data.features[0]
+  if (!feature) throw new Error('Nessun percorso trovato tra queste località.')
   return {
     distanceKm: feature.properties.summary.distance / 1000,
     durationMinutes: feature.properties.summary.duration / 60,
@@ -79,6 +80,7 @@ async function osrmRoute(origin: Place, destination: Place): Promise<RouteDetail
     }]
   }
   const route = data.routes[0]
+  if (!route) throw new Error('Nessun percorso trovato tra queste località.')
   return {
     distanceKm: route.distance / 1000,
     durationMinutes: route.duration / 60,

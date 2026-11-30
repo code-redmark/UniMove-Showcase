@@ -9,7 +9,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'unimove-icon.svg'],
+      includeAssets: ['unimove-icon.svg'],
       manifest: {
         name: 'UniMove Parthenope',
         short_name: 'UniMove',
@@ -22,4 +22,15 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/leaflet/') || id.includes('/node_modules/react-leaflet/')) return 'maps'
+          if (id.includes('/node_modules/recharts/') || id.includes('/node_modules/d3-')) return 'charts'
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react-vendor'
+        },
+      },
+    },
+  },
 })

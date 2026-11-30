@@ -9,11 +9,12 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import LocationField from './components/LocationField'
 import LocationMap from './components/LocationMap'
 import { calculateRoute, geocodePlace, reverseGeocode } from './services/routing'
 import { loadAppData, saveAppData } from './services/storage'
+import { CO2_CAR_PER_KM, CO2_TRANSIT_PER_KM } from './utils/sustainability'
 import type { AppData, Place, Ride, RouteDetails, RouteRecord, User } from './types'
 import './App.css'
 
@@ -63,7 +64,7 @@ function AppShell() {
           ...user,
           points: user.points + 10 + Math.round(record.distanceKm) + (mode === 'greenest' ? 25 : 0),
           totalKm: user.totalKm + record.distanceKm,
-          co2SavedKg: user.co2SavedKg + record.distanceKm * (mode === 'greenest' ? 0.12 : mode === 'cheapest' ? 0.085 : 0),
+          co2SavedKg: user.co2SavedKg + record.distanceKm * (mode === 'greenest' ? CO2_CAR_PER_KM : mode === 'cheapest' ? CO2_CAR_PER_KM - CO2_TRANSIT_PER_KM : 0),
         }
         : user),
     }))
@@ -71,19 +72,29 @@ function AppShell() {
 
   function joinRide(rideId: string) {
     if (!activeUser) return
-    setData((current) => ({
-      ...current,
-      rides: current.rides.map((ride) => ride.id === rideId
-        ? { ...ride, availableSeats: ride.availableSeats - 1, occupiedSeats: ride.occupiedSeats + 1, passengers: [...ride.passengers, activeUser.id] }
-        : ride),
-      analytics: {
-        ...current.analytics,
-        monthlyRides: current.analytics.monthlyRides.map((month, index) => index === current.analytics.monthlyRides.length - 1 ? { ...month, rides: month.rides + 1 } : month),
-      },
-      users: current.users.map((user) => user.id === activeUser.id
-        ? { ...user, ridesJoined: user.ridesJoined + 1, points: user.points + 50 }
-        : user),
-    }))
+    setData((current) => {
+      const selectedRide = current.rides.find((ride) => ride.id === rideId)
+      if (!selectedRide || selectedRide.availableSeats < 1 || selectedRide.driverId === activeUser.id || selectedRide.passengers.includes(activeUser.id)) return current
+      return {
+        ...current,
+        rides: current.rides.map((ride) => ride.id === rideId
+          ? { ...ride, availableSeats: ride.availableSeats - 1, occupiedSeats: ride.occupiedSeats + 1, passengers: [...ride.passengers, activeUser.id] }
+          : ride),
+        analytics: {
+          ...current.analytics,
+          monthlyRides: current.analytics.monthlyRides.map((month, index) => index === new Date().getMonth() ? { ...month, rides: month.rides + 1 } : month),
+        },
+        users: current.users.map((user) => user.id === activeUser.id
+          ? {
+            ...user,
+            ridesJoined: user.ridesJoined + 1,
+            points: user.points + 50 + Math.round(selectedRide.distanceKm),
+            totalKm: user.totalKm + selectedRide.distanceKm,
+            co2SavedKg: user.co2SavedKg + selectedRide.distanceKm * CO2_CAR_PER_KM,
+          }
+          : user),
+      }
+    })
   }
 
   function offerRide(ride: Ride) {
@@ -92,7 +103,7 @@ function AppShell() {
       rides: [ride, ...current.rides],
       analytics: {
         ...current.analytics,
-        monthlyRides: current.analytics.monthlyRides.map((month, index) => index === current.analytics.monthlyRides.length - 1 ? { ...month, rides: month.rides + 1 } : month),
+        monthlyRides: current.analytics.monthlyRides.map((month, index) => index === new Date().getMonth() ? { ...month, rides: month.rides + 1 } : month),
       },
       users: current.users.map((user) => user.id === ride.driverId
         ? { ...user, ridesOffered: user.ridesOffered + 1, points: user.points + 75 }
@@ -251,7 +262,7 @@ function RoutePlanner({ data, user, onSave }: { data: AppData; user?: User; onSa
   const [locationLoading, setLocationLoading] = useState(false)
   const durationForMode = details ? selectedMode === 'fastest' ? details.durationMinutes : selectedMode === 'cheapest' ? details.durationMinutes * 1.45 : details.distanceKm / 14 * 60 : 0
   const costForMode = details ? selectedMode === 'fastest' ? details.distanceKm * 0.18 : selectedMode === 'cheapest' ? 1.5 : 0 : 0
-  const emissionsForMode = details ? details.distanceKm * (selectedMode === 'fastest' ? 0.12 : selectedMode === 'cheapest' ? 0.035 : 0) : 0
+  const emissionsForMode = details ? details.distanceKm * (selectedMode === 'fastest' ? CO2_CAR_PER_KM : selectedMode === 'cheapest' ? CO2_TRANSIT_PER_KM : 0) : 0
 
   async function planRoute(event: FormEvent) {
     event.preventDefault()
@@ -335,10 +346,10 @@ function RoutePlanner({ data, user, onSave }: { data: AppData; user?: User; onSa
           {details && <div className="route-results">
             <div className="result-title"><div><span className="eyebrow">MIGLIOR PERCORSO</span><h3>{origin} <ArrowRight size={15} /> {destination}</h3></div><span className="recommended">Consigliato</span></div>
             <div className="route-metrics"><span><RouteIcon size={16} /><b>{details.distanceKm.toFixed(1)} km</b></span><span><Clock3 size={16} /><b>{Math.round(durationForMode)} min</b></span><span><Wallet size={16} /><b>€ {costForMode.toFixed(2)}</b></span></div>
-            <div className="sustainability-callout"><Leaf size={18} /><span><b>{emissionsForMode.toFixed(1)} kg CO₂</b><small>emissioni stimate · {Math.max(0, details.distanceKm * 0.12 - emissionsForMode).toFixed(1)} kg in meno rispetto all’auto</small></span></div>
+            <div className="sustainability-callout"><Leaf size={18} /><span><b>{emissionsForMode.toFixed(1)} kg CO₂</b><small>emissioni stimate · {Math.max(0, details.distanceKm * CO2_CAR_PER_KM - emissionsForMode).toFixed(1)} kg in meno rispetto all’auto</small></span></div>
             <div className="comparison-grid">
               <button type="button" className={selectedMode === 'fastest' ? 'selected' : ''} onClick={() => setSelectedMode('fastest')}><span>⚡</span><small>PIÙ VELOCE</small><b>{Math.round(details.durationMinutes)} min</b><em>Auto · € {(details.distanceKm * 0.18).toFixed(2)}</em></button>
-              <button type="button" className={selectedMode === 'cheapest' ? 'selected' : ''} onClick={() => setSelectedMode('cheapest')}><span>€</span><small>PIÙ ECONOMICO</small><b>€ 1,50</b><em>Transit · {(details.distanceKm * 0.035).toFixed(1)} kg CO₂</em></button>
+              <button type="button" className={selectedMode === 'cheapest' ? 'selected' : ''} onClick={() => setSelectedMode('cheapest')}><span>€</span><small>PIÙ ECONOMICO</small><b>€ 1,50</b><em>Transit · {(details.distanceKm * CO2_TRANSIT_PER_KM).toFixed(1)} kg CO₂</em></button>
               <button type="button" className={selectedMode === 'greenest' ? 'selected' : ''} onClick={() => setSelectedMode('greenest')}><span>♧</span><small>PIÙ SOSTENIBILE</small><b>{Math.round(details.distanceKm / 14 * 60)} min</b><em>Bici · 0 kg CO₂ · +25 pt</em></button>
             </div>
             {details.instructions.length > 0 && <details className="instructions"><summary>Indicazioni del percorso <ChevronDown size={15} /></summary><ol>{details.instructions.slice(0, 6).map((instruction, index) => <li key={`${instruction}-${index}`}>{instruction}</li>)}</ol></details>}
@@ -401,6 +412,7 @@ function CarpoolPage({ data, user, onJoin }: { data: AppData; user?: User; onJoi
 }
 
 function CreateRidePage({ user, onOffer }: { user?: User; onOffer: (ride: Ride) => void }) {
+  const navigate = useNavigate()
   const [origin, setOrigin] = useState('')
   const [destination, setDestination] = useState('')
   const [originPlace, setOriginPlace] = useState<Place | null>(null)
@@ -446,7 +458,7 @@ function CreateRidePage({ user, onOffer }: { user?: User; onOffer: (ride: Ride) 
       vehicleType: vehicle,
       time,
     })
-    window.location.assign('/carpooling')
+    navigate('/carpooling')
   }
 
   return (
@@ -474,12 +486,14 @@ function UsersPage({ data, setData }: { data: AppData; setData: React.Dispatch<R
   const [editing, setEditing] = useState<string | null>(null)
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
+  const [city, setCity] = useState('Napoli')
   const [campus, setCampus] = useState('Centro Direzionale')
 
   function startEdit(user: User) {
     setEditing(user.id)
     setFirstName(user.firstName)
     setLastName(user.lastName)
+    setCity(user.city)
     setCampus(user.campus)
   }
 
@@ -487,21 +501,38 @@ function UsersPage({ data, setData }: { data: AppData; setData: React.Dispatch<R
     event.preventDefault()
     if (!firstName.trim() || !lastName.trim()) return
     if (editing) {
-      setData((current) => ({ ...current, users: current.users.map((user) => user.id === editing ? { ...user, firstName: firstName.trim(), lastName: lastName.trim(), campus } : user) }))
+      setData((current) => ({ ...current, users: current.users.map((user) => user.id === editing ? { ...user, firstName: firstName.trim(), lastName: lastName.trim(), city: city.trim(), campus } : user) }))
     } else {
-      const user: User = { id: crypto.randomUUID(), firstName: firstName.trim(), lastName: lastName.trim(), city: 'Napoli', campus, avatarColor: chartColors[data.users.length % chartColors.length], points: 0, totalKm: 0, co2SavedKg: 0, ridesOffered: 0, ridesJoined: 0, createdAt: new Date().toISOString() }
+      const user: User = { id: crypto.randomUUID(), firstName: firstName.trim(), lastName: lastName.trim(), city: city.trim(), campus, avatarColor: chartColors[data.users.length % chartColors.length], points: 0, totalKm: 0, co2SavedKg: 0, ridesOffered: 0, ridesJoined: 0, createdAt: new Date().toISOString() }
       setData((current) => ({ ...current, users: [...current.users, user], activeUser: user.id }))
     }
     setEditing(null)
     setFirstName('')
     setLastName('')
+    setCity('Napoli')
   }
 
   function deleteUser(userId: string) {
     if (data.users.length <= 1) return
     setData((current) => {
       const users = current.users.filter((user) => user.id !== userId)
-      return { ...current, users, activeUser: current.activeUser === userId ? users[0].id : current.activeUser }
+      const rides = current.rides
+        .filter((ride) => ride.driverId !== userId)
+        .map((ride) => ride.passengers.includes(userId)
+          ? {
+            ...ride,
+            passengers: ride.passengers.filter((passenger) => passenger !== userId),
+            occupiedSeats: Math.max(0, ride.occupiedSeats - 1),
+            availableSeats: ride.availableSeats + 1,
+          }
+          : ride)
+      return {
+        ...current,
+        users,
+        rides,
+        routeFavorites: current.routeFavorites.filter((route) => route.userId !== userId),
+        activeUser: current.activeUser === userId ? users[0].id : current.activeUser,
+      }
     })
   }
 
@@ -515,6 +546,7 @@ function UsersPage({ data, setData }: { data: AppData; setData: React.Dispatch<R
         <form className="card user-form" onSubmit={saveUser}><div className="card-heading"><div><h3>{editing ? 'Modifica profilo' : 'Nuovo studente'}</h3><p>{editing ? 'Aggiorna i dati dello studente.' : 'Aggiungi uno studente demo.'}</p></div><span className="soft-icon"><UsersRound size={17} /></span></div>
           <label className="field"><span>NOME</span><input required value={firstName} onChange={(event) => setFirstName(event.target.value)} placeholder="Es. Alessia" /></label>
           <label className="field"><span>COGNOME</span><input required value={lastName} onChange={(event) => setLastName(event.target.value)} placeholder="Es. Ferri" /></label>
+          <label className="field"><span>CITTÀ</span><input required value={city} onChange={(event) => setCity(event.target.value)} placeholder="Es. Napoli" /></label>
           <label className="field"><span>CAMPUS</span><select value={campus} onChange={(event) => setCampus(event.target.value)}>{['Centro Direzionale', 'Via Acton', 'Villa Doria', 'Via Medina'].map((place) => <option key={place}>{place}</option>)}</select></label>
           <button className="button button-primary full-button" type="submit">{editing ? <Check size={16} /> : <Plus size={16} />}{editing ? 'Salva modifiche' : 'Crea studente'}</button>
           {editing && <button className="button button-quiet full-button" type="button" onClick={() => setEditing(null)}>Annulla</button>}

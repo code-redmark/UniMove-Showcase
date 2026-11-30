@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import L from 'leaflet'
-import { MapContainer, Marker, Polyline, TileLayer, useMapEvents } from 'react-leaflet'
+import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import type { Place } from '../types'
+import 'leaflet/dist/leaflet.css'
 
 interface LocationMapProps {
   origin?: Place | null
@@ -19,6 +20,15 @@ function MapPicker({ onMapPick }: { onMapPick?: LocationMapProps['onMapPick'] })
   return null
 }
 
+function RouteViewport({ points }: { points: [number, number][] }) {
+  const map = useMap()
+  useEffect(() => {
+    if (points.length > 1) map.fitBounds(L.latLngBounds(points), { padding: [28, 28], maxZoom: 15 })
+    else if (points.length === 1) map.setView(points[0], 14)
+  }, [map, points])
+  return null
+}
+
 function marker(color: string) {
   return L.divIcon({
     className: 'map-pin-wrapper',
@@ -31,6 +41,10 @@ function marker(color: string) {
 export default function LocationMap({ origin, destination, route, onMapPick }: LocationMapProps) {
   const originIcon = useMemo(() => marker('#246bfd'), [])
   const destinationIcon = useMemo(() => marker('#16a875'), [])
+  const points = useMemo<[number, number][]>(() => route?.length
+    ? route
+    : [origin, destination].filter((place): place is Place => place !== null && place !== undefined).map((place) => [place.lat, place.lon]),
+  [destination, origin, route])
 
   return (
     <div className="map-frame">
@@ -40,6 +54,7 @@ export default function LocationMap({ origin, destination, route, onMapPick }: L
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <MapPicker onMapPick={onMapPick} />
+        <RouteViewport points={points} />
         {origin && <Marker position={[origin.lat, origin.lon]} icon={originIcon} />}
         {destination && <Marker position={[destination.lat, destination.lon]} icon={destinationIcon} />}
         {route && route.length > 1 && <Polyline positions={route} pathOptions={{ color: '#246bfd', weight: 5, opacity: 0.86 }} />}

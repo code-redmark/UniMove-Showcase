@@ -33,13 +33,14 @@ export default function LocationField({ label, value, placeholder, onChange, onS
   }, [isOpen, value])
 
   return (
-    <label className="field location-field">
+    <div className="field location-field">
       <span>{label}</span>
       <span className="input-icon"><MapPin size={16} /><input
+        aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onFocus={() => setIsOpen(true)}
-        onBlur={() => window.setTimeout(() => setIsOpen(false), 150)}
+        onBlur={() => setIsOpen(false)}
         placeholder={placeholder}
         autoComplete="off"
       /></span>
@@ -52,6 +53,6 @@ export default function LocationField({ label, value, placeholder, onChange, onS
           ))}
         </div>
       )}
-    </label>
+    </div>
   )
 }
