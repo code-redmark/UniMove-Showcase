@@ -124,7 +124,7 @@ function AppShell() {
     <div className="app-shell">
       <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
         <Link to="/" className="brand" onClick={() => setSidebarOpen(false)}>
-          <span className="brand-mark"><RouteIcon size={21} /></span>
+          <span className="brand-mark"><img src={`${import.meta.env.BASE_URL}unimove-icon.png`} alt="" /></span>
           <span><b>unimove</b><small>PARTHENOPE</small></span>
         </Link>
         <div className="workspace-label">WORKSPACE</div>

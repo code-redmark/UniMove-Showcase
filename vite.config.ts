@@ -12,7 +12,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['unimove-icon.svg'],
+      includeAssets: ['unimove-icon.png'],
       manifest: {
         name: 'UniMove Parthenope',
         short_name: 'UniMove',
@@ -21,7 +21,7 @@ export default defineConfig({
         background_color: '#f5f8fc',
         display: 'standalone',
         start_url: base,
-        icons: [{ src: `${base}unimove-icon.svg`, sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
+        icons: [{ src: `${base}unimove-icon.png`, sizes: '1024x1024', type: 'image/png', purpose: 'any maskable' }],
       },
     }),
   ],
